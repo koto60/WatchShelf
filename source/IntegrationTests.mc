@@ -277,13 +277,13 @@ function playbackCallbacksAroundCursor(logger) {
     DeleteFixtures.downloaded(id, 300, 0);
     var it = new ContentIterator({ "item" => id, "mode" => "start" });
     it.positionAtBook(0, 15 + 255 * 180);
-    Test.assertEqual(it.indexOf("__ws_del_ref_1_0"), 256);
-    Test.assertEqual(it.indexOf("__ws_del_ref_0_255"), 255);
-    Test.assertEqual(it.indexOf("__ws_del_ref_1_1"), 257);
+    Test.assertEqual(it.indexOf("__ws_del_ref_4_0"), 256);
+    Test.assertEqual(it.indexOf("__ws_del_ref_3_63"), 255);
+    Test.assertEqual(it.indexOf("__ws_del_ref_4_1"), 257);
     Test.assertEqual(it.indexOf("__ws_del_ref_0_3"), 3);
     Test.assertEqual(it.indexOf("missing"), -1);
     it.positionAtBook(0, 300 * 180);
-    Test.assertEqual(it.indexOf("__ws_del_ref_1_43"), 299);
+    Test.assertEqual(it.indexOf("__ws_del_ref_4_43"), 299);
     Test.assertEqual(it.indexOf("missing"), -1);
     DeleteFixtures.clear();
     return true;
