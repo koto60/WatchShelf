@@ -130,6 +130,10 @@ same guide.
   more hours.
 - **Playback speed** is selected per book (1.0x–2.0x); progress stays on the
   Audiobookshelf source timeline.
+- **Download ahead** keeps only the next hours of each book on the watch. Pick 1 to 75
+  hours in the watch's main menu; whole books is the default. Each sync
+  deletes parts you have heard, except the last 10 minutes, and downloads the
+  next ones. Playback stops at the last downloaded part if no sync comes first.
 - **Sleep timer** is off by default. Set 5 minutes to 2 hours from a downloaded
   book's menu or the phone settings. It stops at the end of the current part,
   up to about 3 minutes after the chosen time. Starting or resuming playback

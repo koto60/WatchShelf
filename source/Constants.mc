@@ -32,10 +32,10 @@ module Store {
 
     // Clear everything a version change invalidates: downloads, queued jobs and
     // podcast ownership of episodes that are no longer on the watch. The login,
-    // proxy header, listening progress (it may not have reached ABS yet) and
-    // podcast subscriptions are not shape-versioned, so they are carried across.
+    // proxy header, listening progress (it may not have reached ABS yet), hours
+    // setting and podcast subscriptions are not shape-versioned, so they are carried across.
     function wipeDownloads() {
-        var keys = [SERVER, TOKEN, PROXY_NAME, PROXY_VALUE, PROGRESS,
+        var keys = [SERVER, TOKEN, PROXY_NAME, PROXY_VALUE, PROGRESS, AHEAD_HOURS,
             PodcastSettings.INDEX, PodcastSettings.SCOPE, PodcastSettings.EPOCH];
         var shows = PodcastSettings.rawList();
         for (var i = 0; i < shows.size(); ++i) { keys.add(PodcastSettings.key(shows[i])); }
@@ -94,6 +94,8 @@ module Store {
     // sync" (see LastSync in SyncDelegate.mc). One small dictionary of numbers,
     // replaced by each run and never grown by it - O(1) like the two above.
     const LAST_SYNC       = "lastSync";
+    // Hours of each book to keep ahead, absent or 0 = whole book (DownloadWindow.mc).
+    const AHEAD_HOURS     = "aheadHours";
 }
 
 // ---------------------------------------------------------------------------

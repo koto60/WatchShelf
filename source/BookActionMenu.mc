@@ -92,7 +92,7 @@ class BookSpeedChoiceDelegate extends WatchUi.Menu2InputDelegate {
 
         // Held in the other slot: instant, no download. This is the whole
         // point of parking the previous encoding.
-        if (BookStore.switchTo(mItemId, speed)) {
+        if (Downloads.switchSpeed(mItemId, speed)) {
             Notify.flash(Rez.Strings.speedSwitched);
             return;
         }

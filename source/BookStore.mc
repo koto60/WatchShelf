@@ -391,6 +391,37 @@ module BookStore {
         return used;
     }
 
+    // Evict up to `budget` cached parts before global chunk k, in both speeds,
+    // and return how many were evicted, 0 once none are left. Later parts stay
+    // in their slots, so a stop between batches needs no repair.
+    function dropBefore(itemId, k, budget) {
+        var used = 0;
+        var slots = [SLOT_ALT, SLOT_PRIMARY];
+        var r = pageRange(itemId);
+        for (var s = 0; s < slots.size(); ++s) {
+            for (var p = r[0]; (p <= r[1]) && (p * PAGE_SIZE < k) && (used < budget); ++p) {
+                var pageKey = pageKeyFor(itemId, slots[s], p);
+                var arr = Application.Storage.getValue(pageKey);
+                if (arr == null) { continue; }
+                var before = used;
+                var kept = false;
+                for (var i = 0; i < arr.size(); ++i) {
+                    if (arr[i] == null) { continue; }
+                    if ((p * PAGE_SIZE + i < k) && (used < budget)) {
+                        evict(arr[i]);
+                        arr[i] = null;
+                        used += 1;
+                    } else {
+                        kept = true;
+                    }
+                }
+                if (!kept) { Application.Storage.deleteValue(pageKey); }
+                else if (used > before) { Store.put(pageKey, arr); }
+            }
+        }
+        return used;
+    }
+
     // One unrecognised id must not abort a delete. Media.deleteCachedItem
     // throws when the id is not one the OS knows, and an aborted delete
     // strands every remaining page - the leak the callers exist to avoid. An id
