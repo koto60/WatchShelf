@@ -36,7 +36,7 @@ class BookSpeedMenuDelegate extends WatchUi.Menu2InputDelegate {
     function onSelect(item) {
         var speed = item.getId().toNumber();
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
-        WatchUi.pushView(new DownloadAheadPicker(mItemId),
+        WatchUi.pushView(new DownloadAheadMenu(mItemId),
             new DownloadAheadDelegate(mDownload, PlaybackSpeed.normalize(speed)), WatchUi.SLIDE_LEFT);
     }
 

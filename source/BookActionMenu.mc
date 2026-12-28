@@ -182,7 +182,7 @@ class BookActionMenuDelegate extends WatchUi.Menu2InputDelegate {
         }
 
         if ((id instanceof Toybox.Lang.String) && id.equals("ahead")) {
-            WatchUi.pushView(new DownloadAheadPicker(mItemId),
+            WatchUi.pushView(new DownloadAheadMenu(mItemId),
                 new DownloadAheadDelegate(new BookDownload(mItemId), BookStore.activeSpeed(mItemId)),
                 WatchUi.SLIDE_LEFT);
             return;

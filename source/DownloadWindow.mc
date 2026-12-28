@@ -1,5 +1,4 @@
 using Toybox.Application;
-using Toybox.Graphics;
 using Toybox.WatchUi;
 
 // "Download ahead", set per book: keep only its next N hours on the watch.
@@ -10,7 +9,7 @@ using Toybox.WatchUi;
 // file ids later parts need. It waits, with nothing to fetch, until the position
 // moves on. Without a job (queue cleared, download refused) nothing is dropped.
 module DownloadWindow {
-    const MAX_HOURS = 75; // Chunks.MAX_TOTAL holds about 75 hours in all
+    const MAX_HOURS = 10; // longest choice in the menu
     // Heard audio kept behind the position, so skipping back still works.
     const KEEP_SEC = 600;
 
@@ -74,58 +73,36 @@ module DownloadWindow {
     }
 }
 
-// One wheel of hours: 0 (whole book) up to MAX_HOURS.
-class HoursFactory extends WatchUi.PickerFactory {
-    function initialize() {
-        PickerFactory.initialize();
-    }
-    function getSize() { return DownloadWindow.MAX_HOURS + 1; }
-    function getValue(index) { return index; }
-    function getDrawable(index, selected) {
-        return new WatchUi.Text({ :text => DownloadWindow.label(index),
-            :color => Graphics.COLOR_WHITE, :font => Graphics.FONT_MEDIUM,
-            :locX => WatchUi.LAYOUT_HALIGN_CENTER, :locY => WatchUi.LAYOUT_VALIGN_CENTER });
-    }
-}
-
-class DownloadAheadPicker extends WatchUi.Picker {
+class DownloadAheadMenu extends WatchUi.Menu2 {
     function initialize(itemId) {
-        Picker.initialize({
-            :title => new WatchUi.Text({ :text => WatchUi.loadResource(Rez.Strings.downloadAhead),
-                :color => Graphics.COLOR_LT_GRAY, :font => Graphics.FONT_XTINY,
-                :locX => WatchUi.LAYOUT_HALIGN_CENTER, :locY => WatchUi.LAYOUT_VALIGN_BOTTOM }),
-            :pattern => [new HoursFactory()],
-            :defaults => [DownloadWindow.hours(itemId)]
-        });
-    }
-
-    function onUpdate(dc) {
-        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
-        dc.clear();
-        Picker.onUpdate(dc);
+        Menu2.initialize({ :title => WatchUi.loadResource(Rez.Strings.downloadAhead) });
+        // Nothing is current yet for a book that is only now being downloaded.
+        var current = Downloads.inBookIndex(itemId) ? DownloadWindow.hours(itemId) : -1;
+        for (var h = 0; h <= DownloadWindow.MAX_HOURS; ++h) {
+            var sub = (h == current) ? WatchUi.loadResource(Rez.Strings.sleepCurrent) : null;
+            addItem(new WatchUi.MenuItem(DownloadWindow.label(h), sub, h.toString(), null));
+        }
     }
 }
 
 // Goes through the ordinary download path, also for a book already on the watch:
 // that is what gives it the job its later parts need.
-class DownloadAheadDelegate extends WatchUi.PickerDelegate {
+class DownloadAheadDelegate extends WatchUi.Menu2InputDelegate {
     private var mDownload;
     private var mSpeed;
 
     function initialize(download, speed) {
-        PickerDelegate.initialize();
+        Menu2InputDelegate.initialize();
         mDownload = download;
         mSpeed = speed;
     }
 
-    function onAccept(values) {
+    function onSelect(item) {
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
-        mDownload.start(mSpeed, values[0]);
-        return true;
+        mDownload.start(mSpeed, item.getId().toNumber());
     }
 
-    function onCancel() {
+    function onBack() {
         WatchUi.popView(WatchUi.SLIDE_RIGHT);
-        return true;
     }
 }

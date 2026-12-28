@@ -178,3 +178,17 @@ function windowCountsOnlyItsHoursAgainstTheCap(logger) {
     WindowFixtures.clear();
     return true;
 }
+
+(:test)
+function windowMenuListsWholeBookThenTenHours(logger) {
+    WindowFixtures.queue(36000, 2);
+    Test.assertMessage(new DownloadAheadMenu(WindowFixtures.BOOK).getItem(2).getSubLabel() == null, "not on the watch yet");
+    WindowFixtures.drain(WindowFixtures.start());
+    var menu = new DownloadAheadMenu(WindowFixtures.BOOK);
+    Test.assertEqual(menu.getItem(0).getLabel(), DownloadWindow.label(0));
+    Test.assertMessage(menu.getItem(2).getSubLabel() != null, "2 hours is marked");
+    Test.assertEqual(menu.getItem(10).getLabel(), "10h");
+    Test.assertMessage(menu.getItem(11) == null, "10 hours is the last");
+    WindowFixtures.clear();
+    return true;
+}
