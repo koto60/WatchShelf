@@ -166,6 +166,7 @@ class WatchShelfSyncDelegate extends Communications.SyncDelegate {
         for (var i = 0; i < toDelete.size(); ++i) {
             BookStore.removeFromIndex(toDelete[i]);
             Progress.remove(toDelete[i]);
+            DownloadWindow.setHours(toDelete[i], 0);
             mTotal += BookStore.totalChunks(toDelete[i]) + 1;
         }
         var jobIds = JobStore.list();
@@ -189,7 +190,7 @@ class WatchShelfSyncDelegate extends Communications.SyncDelegate {
                 if (job["done"] > base) { mCarried += job["done"] - base; }
             }
         }
-        if ((mTotal == 0) && (DownloadWindow.hours() == 0)) {
+        if ((mTotal == 0) && (DownloadWindow.all().size() == 0)) {
             finishSync();
             return;
         }
@@ -219,7 +220,7 @@ class WatchShelfSyncDelegate extends Communications.SyncDelegate {
         // with it the hours to keep. At most once per run.
         if (!mToppedUp) {
             mToppedUp = true;
-            var left = (DownloadWindow.hours() > 0) ? partsLeft() : 0;
+            var left = partsLeft();
             if (left > 0) {
                 mTotal += left;
                 mFinishing = false;
@@ -329,24 +330,25 @@ class WatchShelfSyncDelegate extends Communications.SyncDelegate {
         }
     }
 
-    // Drop the parts already heard, one batch per event like deleteNext, then
-    // start the downloads. Only with "Download ahead" on.
+    // Drop the parts outside each book's Download ahead window, one batch per
+    // event like deleteNext, then start the downloads.
     function trimNext() {
         mDeleteTimer = null;
         if (mCompleted) { return; }
-        if (DownloadWindow.hours() > 0) {
-            var ids = Application.Storage.getValue(Store.BOOK_INDEX);
-            if (ids == null) { ids = []; }
-            for (var i = 0; i < ids.size(); ++i) {
-                var meta = BookStore.get(ids[i]);
-                if (meta == null) { continue; }
-                var first = DownloadWindow.first(ids[i], meta["durs"]);
-                while (BookStore.dropBefore(ids[i], first, DELETE_BATCH) > 0) {
-                    if (later(method(:trimNext))) { return; }
-                }
+        var ids = JobStore.list();
+        for (var i = 0; i < ids.size(); ++i) {
+            // A finished book stays as it is until it is played again.
+            if ((DownloadWindow.hours(ids[i]) == 0) || Progress.isFinished(ids[i])) { continue; }
+            var job = JobStore.get(ids[i]);
+            if (job == null) { continue; }
+            var first = DownloadWindow.first(ids[i], job["durs"]);
+            var limit = DownloadWindow.limit(ids[i], job["durs"]);
+            while (BookStore.dropOutside(ids[i], first, limit, DELETE_BATCH) > 0) {
+                if (later(method(:trimNext))) { return; }
             }
-            var jobIds = JobStore.list();
-            for (var i = 0; i < jobIds.size(); ++i) { DownloadWindow.advance(jobIds[i]); }
+            job["base"] = first;
+            job["done"] = DownloadWindow.next(ids[i], job);
+            JobStore.put(ids[i], job);
         }
         downloadNext();
     }
@@ -421,8 +423,11 @@ class WatchShelfSyncDelegate extends Communications.SyncDelegate {
             }
             if (mPaused[id] != null) { continue; }
             if (!PodcastSchedule.jobAllowed(id, candidate, mForce, charging(), Progress.nowSec())) { continue; }
-            if (Chunks.at(candidate["durs"], candidate["done"]) == null) { JobStore.remove(id); continue; }
-            if (DownloadWindow.left(id, candidate) <= 0) { continue; }
+            if (DownloadWindow.limit(id, candidate["durs"]) <= candidate["done"]) {
+                // Complete, unless it waits for the listener to move on.
+                if (DownloadWindow.hours(id) == 0) { JobStore.remove(id); }
+                continue;
+            }
             itemId = id; job = candidate; break;
         }
         if (itemId == null) { sweepOrphans(); finishSync(); return; }
@@ -596,10 +601,10 @@ class WatchShelfSyncDelegate extends Communications.SyncDelegate {
         // Advance + persist the cursor so a crash won't re-fetch. saveChunk is
         // overwrite-by-position, so even a crash between these writes can only
         // cause a harmless re-download, never a duplicate or a skipped chunk.
-        job["done"] = k + 1;
+        job["done"] = BookStore.nextEmpty(itemId, k + 1);
         job.remove("retryAt");
         mRetries = 0;
-        if (job["done"] >= Chunks.total(job["durs"])) {
+        if ((job["done"] >= Chunks.total(job["durs"])) && (DownloadWindow.hours(itemId) == 0)) {
             JobStore.remove(itemId);
         } else {
             JobStore.put(itemId, job);

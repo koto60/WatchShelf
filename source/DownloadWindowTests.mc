@@ -11,11 +11,14 @@ module WindowFixtures {
         PodcastFixtures.clear();
         Application.Storage.deleteValue(Store.AHEAD_HOURS);
     }
-    function queue(seconds) {
-        clear();
-        Test.assertMessage(DownloadWindow.setHours(2), "2 hours set");
+    function files(seconds) {
         var data = PodcastFixtures.files(); data["files"][0]["duration"] = seconds;
-        Test.assertMessage(Downloads.queue(BOOK, 100, data, false) == null, "queued");
+        return data;
+    }
+    function queue(seconds, hours) {
+        clear();
+        DownloadWindow.setHours(BOOK, hours);
+        Test.assertMessage(Downloads.queue(BOOK, 100, files(seconds), false) == null, "queued");
     }
     function start() {
         var delegate = new DeleteHarness();
@@ -36,7 +39,7 @@ module WindowFixtures {
 
 (:test)
 function windowStopsAtTheHoursThenWaits(logger) {
-    WindowFixtures.queue(36000);
+    WindowFixtures.queue(36000, 2);
     var delegate = WindowFixtures.start();
     WindowFixtures.drain(delegate);
     Test.assertEqual(BookStore.count(WindowFixtures.BOOK), 40);
@@ -54,7 +57,7 @@ function windowStopsAtTheHoursThenWaits(logger) {
 // An hour in: parts up to 10 minutes back go, the next hour comes.
 (:test)
 function windowMovesWithTheListener(logger) {
-    WindowFixtures.queue(36000);
+    WindowFixtures.queue(36000, 2);
     WindowFixtures.drain(WindowFixtures.start());
     Progress.record(WindowFixtures.BOOK, 3600, 100, false);
     WindowFixtures.drain(WindowFixtures.start());
@@ -68,14 +71,14 @@ function windowMovesWithTheListener(logger) {
 // Listening on the phone moves the position in the sync's own progress exchange.
 (:test)
 function windowFollowsAPositionFromTheServer(logger) {
-    WindowFixtures.queue(36000);
+    WindowFixtures.queue(36000, 2);
     WindowFixtures.drain(WindowFixtures.start());
     var delegate = WindowFixtures.start();
     Test.assertEqual(delegate.audio, 0);
     delegate.progressWorker.respond(200, PodcastFixtures.remote(20000, 200, false));
-    Test.assertMessage(delegate.lastUrl.find("start=19260") != null, "skips the parts heard on the phone");
+    Test.assertMessage(delegate.lastUrl.find("start=19980") != null, "skips the parts heard on the phone");
     WindowFixtures.drain(delegate);
-    Test.assertEqual(BookStore.firstHeld(WindowFixtures.BOOK), 107);
+    Test.assertEqual(BookStore.firstHeld(WindowFixtures.BOOK), 111);
     Test.assertEqual(BookStore.lastHeld(WindowFixtures.BOOK), 150);
     WindowFixtures.clear();
     return true;
@@ -83,11 +86,68 @@ function windowFollowsAPositionFromTheServer(logger) {
 
 (:test)
 function windowEndsWithTheBook(logger) {
-    WindowFixtures.queue(36000);
+    WindowFixtures.queue(36000, 2);
     Progress.record(WindowFixtures.BOOK, 35000, 100, false);
     WindowFixtures.drain(WindowFixtures.start());
     Test.assertEqual(BookStore.lastHeld(WindowFixtures.BOOK), 199);
-    Test.assertMessage(WindowFixtures.job() == null, "nothing left to wait for");
+    Test.assertEqual(DownloadWindow.left(WindowFixtures.BOOK, WindowFixtures.job()), 0);
+    WindowFixtures.clear();
+    return true;
+}
+
+// A rewind on the phone: what is still in the window stays, the gap is filled.
+(:test)
+function windowFollowsARewind(logger) {
+    WindowFixtures.queue(36000, 2);
+    Progress.record(WindowFixtures.BOOK, 18000, 100, false);
+    WindowFixtures.drain(WindowFixtures.start());
+    Test.assertEqual(BookStore.firstHeld(WindowFixtures.BOOK), 100);
+    Progress.record(WindowFixtures.BOOK, 14400, 200, false);
+    var delegate = WindowFixtures.start();
+    WindowFixtures.drain(delegate);
+    Test.assertEqual(delegate.audio, 20);
+    Test.assertEqual(BookStore.firstHeld(WindowFixtures.BOOK), 80);
+    Test.assertEqual(BookStore.lastHeld(WindowFixtures.BOOK), 119);
+    Test.assertEqual(BookStore.count(WindowFixtures.BOOK), 40);
+    WindowFixtures.clear();
+    return true;
+}
+
+// Setting hours on a book that is fully on the watch cuts it down on the sync,
+// and its later parts are fetched again as the listener gets there.
+(:test)
+function windowCutsDownAFullyDownloadedBook(logger) {
+    WindowFixtures.queue(36000, 0);
+    WindowFixtures.drain(WindowFixtures.start());
+    Test.assertEqual(BookStore.count(WindowFixtures.BOOK), 200);
+    Test.assertMessage(WindowFixtures.job() == null, "a whole book leaves no job");
+    Progress.record(WindowFixtures.BOOK, 18000, 100, false);
+
+    DownloadWindow.setHours(WindowFixtures.BOOK, 2);
+    Test.assertMessage(Downloads.queue(WindowFixtures.BOOK, 100, WindowFixtures.files(36000), false) == null, "queued");
+    Test.assertEqual(BookStore.count(WindowFixtures.BOOK), 200);
+    var delegate = WindowFixtures.start();
+    Test.assertEqual(delegate.audio, 0);
+    Test.assertEqual(BookStore.firstHeld(WindowFixtures.BOOK), 96);
+    Test.assertEqual(BookStore.lastHeld(WindowFixtures.BOOK), 139);
+
+    Progress.record(WindowFixtures.BOOK, 21600, 200, false);
+    WindowFixtures.drain(WindowFixtures.start());
+    Test.assertEqual(BookStore.lastHeld(WindowFixtures.BOOK), 159);
+    WindowFixtures.clear();
+    return true;
+}
+
+// Back to the whole book: everything after the held parts is fetched.
+(:test)
+function windowTurnedOffFetchesTheRest(logger) {
+    WindowFixtures.queue(36000, 2);
+    WindowFixtures.drain(WindowFixtures.start());
+    DownloadWindow.setHours(WindowFixtures.BOOK, 0);
+    Test.assertMessage(Downloads.queue(WindowFixtures.BOOK, 100, WindowFixtures.files(36000), false) == null, "queued");
+    WindowFixtures.drain(WindowFixtures.start());
+    Test.assertEqual(BookStore.count(WindowFixtures.BOOK), 200);
+    Test.assertMessage(WindowFixtures.job() == null, "complete");
     WindowFixtures.clear();
     return true;
 }
@@ -95,7 +155,7 @@ function windowEndsWithTheBook(logger) {
 // The open job must not save one speed's audio among another's.
 (:test)
 function windowJobFollowsASpeedSwitch(logger) {
-    WindowFixtures.queue(36000);
+    WindowFixtures.queue(36000, 2);
     WindowFixtures.drain(WindowFixtures.start());
     BookStore.beginVariant(WindowFixtures.BOOK, 150, true);
     BookStore.saveChunk(WindowFixtures.BOOK, 0, "__window_fast_ref__");
@@ -108,13 +168,13 @@ function windowJobFollowsASpeedSwitch(logger) {
     return true;
 }
 
-// 100 hours fits the part cap only while it is limited to a few hours.
+// 100 hours fits under the part cap only when limited to a few hours.
 (:test)
-function windowRefusesHoursPastThePartCap(logger) {
-    WindowFixtures.queue(360000);
-    Test.assertMessage(!DownloadWindow.setHours(0), "whole book is over the cap");
-    Test.assertEqual(DownloadWindow.hours(), 2);
-    Test.assertMessage(DownloadWindow.setHours(20), "20 hours fits");
+function windowCountsOnlyItsHoursAgainstTheCap(logger) {
+    WindowFixtures.queue(360000, 2);
+    DownloadWindow.setHours(WindowFixtures.BOOK, 0);
+    Test.assertEqual(Downloads.queue(WindowFixtures.BOOK, 100, WindowFixtures.files(360000), false),
+        Rez.Strings.downloadsFull);
     WindowFixtures.clear();
     return true;
 }

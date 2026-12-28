@@ -77,7 +77,7 @@ module StorageCheck {
             finished = (remote["isFinished"] == true);
         }
         if (finished) { pos = 0; }
-        var limit = DownloadWindow.limitAt(durs, pos);
+        var limit = DownloadWindow.limitAt(itemId, durs, pos);
 
         var meta = BookStore.get(itemId);
         if ((meta != null) && (BookStore.activeSpeed(itemId) == speed)
@@ -98,8 +98,8 @@ module StorageCheck {
             if (ids[i].equals(excludeId) || Downloads.containsId(doomed, ids[i])) { continue; }
             var job = JobStore.get(ids[i]);
             if ((job == null) || !(job["durs"] instanceof Lang.Array)) { continue; }
-            var done = (job["done"] != null) ? job["done"] : 0;
-            total += bytesFor(secondsFrom(job["durs"], done, DownloadWindow.limit(ids[i], job["durs"])),
+            total += bytesFor(secondsFrom(job["durs"],
+                DownloadWindow.next(ids[i], job), DownloadWindow.limit(ids[i], job["durs"])),
                 PlaybackSpeed.normalize(job["speed"]), kbps);
         }
         return total;

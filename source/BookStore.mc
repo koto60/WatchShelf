@@ -303,6 +303,20 @@ module BookStore {
         return lastHeld(itemId) + 1;
     }
 
+    // First chunk from k on that the active variant does not hold.
+    function nextEmpty(itemId, k) {
+        var slot = activeSlot(itemId);
+        while (true) {
+            var p = (k / PAGE_SIZE).toNumber();
+            var arr = Application.Storage.getValue(pageKeyFor(itemId, slot, p));
+            if (arr == null) { return k; }
+            for (var i = k - p * PAGE_SIZE; i < PAGE_SIZE; ++i) {
+                if ((i >= arr.size()) || (arr[i] == null)) { return p * PAGE_SIZE + i; }
+            }
+            k = (p + 1) * PAGE_SIZE;
+        }
+    }
+
     // Record GLOBAL chunk k's cache refId in its own slot. Only that slot's
     // page is read-modified-written, so the write stays small no matter how
     // long the book is or where k falls in it. If a refId is already recorded
@@ -391,15 +405,17 @@ module BookStore {
         return used;
     }
 
-    // Evict up to `budget` cached parts before global chunk k, in both speeds,
-    // and return how many were evicted, 0 once none are left. Later parts stay
-    // in their slots, so a stop between batches needs no repair.
-    function dropBefore(itemId, k, budget) {
+    // Evict up to `budget` cached parts outside chunks from..to-1, in both
+    // speeds, and return how many were evicted, 0 once none are left. The rest
+    // stay in their slots, so a stop between batches needs no repair.
+    function dropOutside(itemId, from, to, budget) {
         var used = 0;
         var slots = [SLOT_ALT, SLOT_PRIMARY];
         var r = pageRange(itemId);
         for (var s = 0; s < slots.size(); ++s) {
-            for (var p = r[0]; (p <= r[1]) && (p * PAGE_SIZE < k) && (used < budget); ++p) {
+            for (var p = r[0]; (p <= r[1]) && (used < budget); ++p) {
+                var k = p * PAGE_SIZE;
+                if ((k >= from) && (k + PAGE_SIZE <= to)) { continue; }
                 var pageKey = pageKeyFor(itemId, slots[s], p);
                 var arr = Application.Storage.getValue(pageKey);
                 if (arr == null) { continue; }
@@ -407,7 +423,7 @@ module BookStore {
                 var kept = false;
                 for (var i = 0; i < arr.size(); ++i) {
                     if (arr[i] == null) { continue; }
-                    if ((p * PAGE_SIZE + i < k) && (used < budget)) {
+                    if (((k + i < from) || (k + i >= to)) && (used < budget)) {
                         evict(arr[i]);
                         arr[i] = null;
                         used += 1;

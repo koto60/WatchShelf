@@ -21,9 +21,6 @@ class DownloadedMenu extends WatchUi.Menu2 {
         addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.podcastDownloads),
             Application.Storage.getValue("podcastStatus"), "podcasts", null));
 
-        addItem(new WatchUi.MenuItem(WatchUi.loadResource(Rez.Strings.downloadAhead),
-            DownloadWindow.label(DownloadWindow.hours()), "ahead", null));
-
         var index = Application.Storage.getValue(Store.BOOK_INDEX);
         if (index == null) { index = []; }
 

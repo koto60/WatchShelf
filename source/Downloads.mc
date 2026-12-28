@@ -197,15 +197,17 @@ module Downloads {
 
         // Re-selecting an already-fully-downloaded book must not silently queue
         // a full re-download - tell the user it's already there instead. A
-        // drifted book is never "already there": its data is scheduled to go.
-        if (!drifted && (BookStore.count(itemId) >= expected - base)) {
+        // drifted book is never "already there": its data is scheduled to go. Nor
+        // is one kept to a window, which needs its job to fetch later parts.
+        if (!drifted && (oldJob == null) && (DownloadWindow.hours(itemId) == 0)
+            && (BookStore.count(itemId) >= expected - base)) {
             return Rez.Strings.alreadyDownloaded;
         }
 
         // Total-chunk cap: playback builds O(total chunks) structures inside
         // the 512KB audioContentProvider ceiling, so the watch-wide total
         // (downloaded + queued, all books) is bounded - see Chunks.MAX_TOTAL.
-        var planned = DownloadWindow.limit(itemId, durs) - base;
+        var planned = DownloadWindow.planned(itemId, durs, base);
         if (plannedChunks(itemId) + planned + (!drifted ? (BookStore.totalChunks(itemId) - BookStore.count(itemId)) : 0) > Chunks.MAX_TOTAL) {
             return Rez.Strings.downloadsFull;
         }
@@ -295,6 +297,10 @@ module Downloads {
             job["done"] = BookStore.nextChunk(itemId);
             job["gen"] = JobStore.nextGeneration();
             JobStore.put(itemId, job);
+            // Already complete at this speed, and no window that needs the job.
+            if ((DownloadWindow.hours(itemId) == 0) && (DownloadWindow.left(itemId, job) <= 0)) {
+                JobStore.remove(itemId);
+            }
         }
         return true;
     }
@@ -358,7 +364,7 @@ module Downloads {
             var job = JobStore.get(jobIds[i]);
             if (job != null) {
                 var base = (job["base"] != null) ? job["base"] : 0;
-                var planned = DownloadWindow.limit(jobIds[i], job["durs"]) - base;
+                var planned = DownloadWindow.planned(jobIds[i], job["durs"], base);
                 var held = BookStore.count(jobIds[i]);
                 total += (planned > held) ? planned : held;
                 total += BookStore.totalChunks(jobIds[i]) - held;
